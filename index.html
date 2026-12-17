@@ -1,0 +1,550 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>RegWave 데모</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: 왼쪽 조작 패널(업종·이벤트) + 오른쪽 결과(판정 → 업종 비교 → 파급 지도). 좁은 화면에선 위아래로. */
+:root{
+  --bg:#f3f6f8; --surface:#ffffff; --ink:#0f2433; --muted:#5b6f7d; --line:#d7e0e6;
+  --sea:#0d5c75; --sea-soft:#e2eff3;
+  --up:#d23b3b; --up-soft:#fbe6e4;      /* 상승 = 기회 (국내 증시 관례: 빨강) */
+  --down:#2563b8; --down-soft:#e2ecf8;  /* 하락 = 위험 (파랑) */
+  --node:#26343e; --node-ink:#ffffff;
+  --f-body:"IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --f-num:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c161d; --surface:#13212b; --ink:#e6eef3; --muted:#93a8b6; --line:#24384a;
+  --sea:#5cc0dc; --sea-soft:#163443; --up:#ff6b63; --up-soft:#3a1c1d; --down:#69a4ff; --down-soft:#172a44;
+  --node:#e6eef3; --node-ink:#0c161d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c161d; --surface:#13212b; --ink:#e6eef3; --muted:#93a8b6; --line:#24384a;
+  --sea:#5cc0dc; --sea-soft:#163443; --up:#ff6b63; --up-soft:#3a1c1d; --down:#69a4ff; --down-soft:#172a44;
+  --node:#e6eef3; --node-ink:#0c161d; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:20px 40px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:20px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand svg{flex:none}
+.brand h1{margin:0;font-size:26px;letter-spacing:-.01em;font-weight:700}
+.brand p{margin:0;color:var(--muted);font-size:14px}
+.meta{font-size:12.5px;color:var(--muted);text-align:right}
+.meta b{color:var(--ink);font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px;min-width:0}
+.step{font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--sea)}
+h2{margin:0;font-size:17px;text-wrap:balance}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 13px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--sea);border-color:var(--sea);color:var(--surface);font-weight:600}
+.chip:focus-visible,.ev:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
+.evlist{display:grid;gap:6px}
+.ev{font:inherit;text-align:left;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:9px 11px;cursor:pointer}
+.ev[aria-pressed="true"]{border-color:var(--sea);background:var(--sea-soft)}
+.ev .d{font-family:var(--f-num);font-size:12px;color:var(--muted);grid-row:span 2}
+.ev .t{font-size:14px;font-weight:500}
+.tag{justify-self:start;font-size:11.5px;font-weight:600;border-radius:4px;padding:1px 6px}
+.tag.s{background:var(--up-soft);color:var(--up)}
+.tag.r{background:var(--sea-soft);color:var(--sea)}
+.verdict{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+@media (max-width:520px){.verdict{grid-template-columns:minmax(0,1fr)}}
+.vlabel{font-size:13px;color:var(--muted)}
+.vbig{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.vword{font-size:34px;font-weight:700;letter-spacing:-.02em}
+.vnum{font-family:var(--f-num);font-size:26px;font-weight:600}
+.pill{font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;border:1px solid currentColor}
+.good{color:var(--up)} .bad{color:var(--down)}
+.vdesc{margin:4px 0 0;color:var(--ink);max-width:60ch}
+.wave{width:220px;max-width:100%;height:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media (max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:14px}
+.bar.me .nm{font-weight:700}
+.track{position:relative;height:22px;background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat}
+.fill{position:absolute;top:3px;height:16px;border-radius:3px}
+.val{font-family:var(--f-num);font-size:13.5px;text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+.svgbox{overflow-x:auto}
+.svgbox svg{display:block;width:100%;min-width:480px;height:auto}
+.hist{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-items:end;height:120px;border-bottom:1px solid var(--line);position:relative}
+.hcol{display:grid;align-content:end;justify-items:center;height:100%;position:relative}
+.hbar{width:70%;border-radius:3px 3px 0 0}
+.hcol.neg .hbar{border-radius:0 0 3px 3px}
+.hlab{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;font-size:12px;color:var(--muted);text-align:center}
+.hlab b{color:var(--ink);font-family:var(--f-num);font-weight:600;display:block}
+.hlab .on b{color:var(--sea)}
+.aibox{display:grid;gap:10px;border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--bg)}
+.aihead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.aifacts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px}
+.aifacts dt{color:var(--muted)} .aifacts dd{margin:0;font-weight:500}
+.aitable{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:620px){.aitable{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.aicell{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:grid;gap:2px;font-size:13px}
+.aicell.me{border-color:var(--sea);border-width:2px}
+.aicell .gn{font-weight:600;font-size:12.5px}
+.aicell .row{display:flex;justify-content:space-between;gap:6px}
+.aicell .row span:last-child{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.ok{color:#1b7a35;font-weight:700} .ng{color:var(--up);font-weight:700}
+:root[data-theme="dark"] .ok{color:#6fd38a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ok{color:#6fd38a}}
+.live{gap:14px}
+.livehead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px}
+.keybox{font-size:13px;max-width:100%}
+.keybox summary{cursor:pointer;color:var(--sea);font-weight:600}
+.gear{background:none;border:0;color:var(--muted);opacity:.45;cursor:pointer;padding:4px;border-radius:6px;line-height:0}
+.gear:hover,.gear:focus-visible{opacity:1;outline:2px solid var(--sea);outline-offset:1px}
+.keyrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.keyrow input{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);min-width:0;flex:1 1 220px}
+.liveinput{display:grid;gap:6px}
+textarea{font:inherit;font-size:15px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);resize:vertical}
+textarea:focus-visible,.keyrow input:focus-visible,.btn:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
+.liveactions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.liveactions .chip{font-size:13px;padding:5px 11px}
+.btn{font:inherit;font-weight:600;font-size:15px;border:0;border-radius:8px;padding:10px 18px;background:var(--sea);color:var(--surface);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--sea);border:1px solid var(--sea);padding:7px 14px;font-size:14px}
+.btn[disabled]{opacity:.55;cursor:wait}
+.btn.cancel{background:var(--muted)}
+.liveout{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:14px}
+.lsum{font-size:16px;font-weight:600;margin:0;max-width:75ch}
+.ltags{display:flex;flex-wrap:wrap;gap:6px}
+.ltags span{font-size:12.5px;border:1px solid var(--line);border-radius:4px;padding:2px 8px;background:var(--bg)}
+.ltable{overflow-x:auto}
+.ltable table{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
+.ltable th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ltable td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.ltable tr.me td{background:var(--sea-soft)}
+.ltable td.n{font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lsim{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.err{color:var(--up);font-weight:600;margin:0}
+.lstat{display:flex;align-items:center;gap:10px;margin:0;font-size:15px}
+.lstat .tick{font-family:var(--f-num);font-variant-numeric:tabular-nums;color:var(--sea);min-width:5ch}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--sea)}
+@media (prefers-reduced-motion:no-preference){.dot{animation:pulse 1s ease-in-out infinite}}
+@keyframes pulse{50%{opacity:.25;transform:scale(.7)}}
+.ltags span.time{border-color:var(--sea);color:var(--sea);font-weight:600}
+.artbox{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);display:grid;gap:6px}
+.artbox summary{cursor:pointer;font-weight:600;font-size:14px}
+.art{margin:0;white-space:pre-wrap;font-family:var(--f-body);font-size:14px;line-height:1.6}
+.artbox a{color:var(--sea)}
+footer{font-size:12.5px;color:var(--muted);display:grid;gap:6px;border-top:1px solid var(--line);padding-top:14px}
+footer a{color:var(--sea)}
+@media (prefers-reduced-motion:no-preference){.fill,.hbar{transition:all .35s ease}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="var(--sea)"/><path d="M6 25c4 0 4-9 8-9s4 13 8 13 4-17 8-17 3 6 4 6" fill="none" stroke="var(--surface)" stroke-width="3" stroke-linecap="round"/></svg>
+      <div><h1>RegWave</h1><p>규제는 파도처럼 옵니다. 그 파도의 높이를 미리 알려드립니다.</p></div>
+    </div>
+    <div class="meta"><b>프로토타입 데모</b> · 비만치료제(GLP-1) 규제 사례<br>주가 데이터 2024.9 ~ 2026.11 · 이벤트 6건 · 업종 4개</div>
+  </header>
+
+  <section class="panel live" aria-label="새 뉴스 진단">
+    <div class="livehead">
+      <div><div class="step">LIVE · 새 규제 뉴스 진단</div><h2>기사 링크를 넣으면 AI가 바로 분석합니다</h2></div>
+      <button class="gear" id="gear" type="button" aria-label="AI 설정" title="AI 설정" hidden><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
+      <details class="keybox" id="keybox">
+        <summary id="keysum">Gemini API 키 설정</summary>
+        <div class="keyrow">
+          <input id="apikey" type="password" autocomplete="off" placeholder="Gemini API 키 붙여넣기" aria-label="Gemini API 키">
+          <button class="btn ghost" id="savekey" type="button">저장</button>
+          <button class="btn ghost" id="delkey" type="button">키 지우기</button>
+        </div>
+        <p class="note">키는 이 브라우저에만 저장되고 파일에는 들어가지 않습니다. 발표용 노트북에서 한 번만 입력하세요.</p>
+      </details>
+    </div>
+    <div class="liveinput">
+      <label for="newsin" class="note">기사 링크(https://…) 또는 뉴스 문장</label>
+      <textarea id="newsin" rows="3"></textarea>
+      <div class="liveactions">
+        <div class="chips" id="samples" aria-label="예시 문장"></div>
+        <button class="btn" id="analyze" type="button">AI로 분석하기</button>
+      </div>
+    </div>
+    <div id="liveout" class="liveout" aria-live="polite">
+      <p class="note">분석하기를 누르면 AI가 규제 대상·방향·단계를 뽑고, 업종별 영향을 예측하고, 가장 비슷한 과거 이벤트의 실측 파고로 판정합니다.</p>
+    </div>
+  </section>
+
+  <div class="grid">
+    <aside class="panel" aria-label="조건 선택">
+      <div class="step">STEP 1</div>
+      <h2>우리 회사는 어느 업종인가요?</h2>
+      <div class="chips" id="groups" role="group" aria-label="업종"></div>
+      <div class="step" style="margin-top:8px">STEP 2</div>
+      <h2>확인할 규제 이벤트</h2>
+      <div class="evlist" id="events" role="group" aria-label="규제 이벤트"></div>
+    </aside>
+
+    <main class="panel" style="gap:22px">
+      <section class="verdict" aria-live="polite">
+        <div>
+          <div class="vlabel" id="vctx"></div>
+          <div class="vbig"><span class="vword" id="vword"></span><span class="vnum" id="vnum"></span><span class="pill" id="vgrade"></span></div>
+          <p class="vdesc" id="vdesc"></p>
+        </div>
+        <svg class="wave" id="wave" viewBox="0 0 220 90" role="img" aria-label="규제파고 크기"></svg>
+      </section>
+
+      <section class="aibox" aria-label="AI 분석">
+        <div class="aihead"><span class="step">AI 뉴스 분석 · Gemini</span><span class="note">기사에서 자동 추출</span></div>
+        <div class="aifacts" id="aifacts"></div>
+        <div class="aitable" id="aitable"></div>
+        <p class="note" id="ainote"></p>
+      </section>
+
+      <div class="cols">
+        <section style="display:grid;gap:12px;min-width:0">
+          <div class="step">같은 뉴스, 업종마다 다른 파고</div>
+          <div class="bars" id="bars"></div>
+          <p class="note">이벤트 −1 ~ +3거래일 누적 초과수익률(CAR, 코스닥 대비). 빨강 = 상승(기회), 파랑 = 하락(위험).</p>
+        </section>
+        <section style="display:grid;gap:12px;min-width:0">
+          <div class="step" id="histTitle"></div>
+          <div>
+            <div class="hist" id="hist"></div>
+            <div class="hlab" id="hlab" style="margin-top:6px"></div>
+          </div>
+          <p class="note" id="histNote"></p>
+        </section>
+      </div>
+
+      <section style="display:grid;gap:10px;min-width:0">
+        <div class="step">규제 파급 지도</div>
+        <div class="svgbox"><svg id="map" viewBox="0 0 760 360" role="img" aria-label="규제 파급 지도"></svg></div>
+        <p class="note">실선 = 1차 영향, 점선 = 2차 영향, 선 굵기 = 파고. 프로토타입은 연결을 직접 정의했고, 본 서비스는 한국은행 산업연관표로 자동 생성합니다.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <div>파고 등급: |CAR| 5% 이상 높음 · 2~5% 중간 · 2% 미만 낮음. 주가 반응은 인과관계가 아닌 이벤트 전후 변동 참고 지표이며, 법률·투자 판단을 대신하지 않습니다.</div>
+    <div id="src"></div>
+  </footer>
+</div>
+
+<script>
+const GROUPS=['국산 비만약 개발사','비대면진료·의료IT','의약품 유통','건강기능식품'];
+const EVENTS=[
+ {id:'E1',date:'2024.11.29',name:'비대면 처방 제한 발표',dir:'강화',hub:['비만약','비대면 처방','제한'],src:'https://dailypharm.com/user/news/10742',car:[8.27,-0.52,-6.08,-3.41]},
+ {id:'E2',date:'2026.04.08',name:'중앙약심, 오남용 지정 가닥',dir:'강화',hub:['오남용 우려약','지정 가닥'],src:'https://www.medicaltimes.com/Main/News/NewsView.html?ID=1168167',car:[-2.08,0.17,-5.07,-2.28]},
+ {id:'E3',date:'2026.06.05',name:'오남용 우려약 지정 행정예고',dir:'강화',hub:['오남용 우려약','행정예고'],src:'https://dailypharm.com/user/news/339243',car:[-3.63,-0.33,12.30,2.84]},
+ {id:'E4',date:'2026.10.11',name:'규제합리화위 부위원장 제동',dir:'완화',hub:['오남용 지정','제동','(완화 신호)'],src:'https://huffingtonpost.kr/article/261116',car:[-7.17,6.31,-14.57,7.35]},
+ {id:'E5',date:'2026.10.16',name:'비대면진료 시행규칙 입법예고',dir:'강화',hub:['비만약','비대면 처방','금지'],src:'https://biz.sbs.co.kr/amp/article/20000340522',car:[10.78,6.80,7.03,0.44]},
+ {id:'E6',date:'2026.10.21',name:'식약처 국감 "신속 지정" 답변',dir:'강화',hub:['오남용 지정','신속 추진'],src:'https://dailypharm.com/user/news/343642',car:[3.77,10.71,-3.48,1.83]},
+];
+// Gemini(gemini-3.8-flash) 분석 결과: 노트북 9번 셀 실행 결과 (pred: 업종 순서대로 [방향, 강도])
+const AI={
+ E1:{target:'비대면 진료를 통한 비만치료제 처방',dir:'강화',stage:'확정',pred:[['하락','낮음'],['하락','높음'],['하락','중간'],['상승','낮음']]},
+ E2:{target:'위고비 등 GLP-1 계열 비만치료제',dir:'강화',stage:'논의',pred:[['하락','중간'],['하락','높음'],['하락','낮음'],['상승','낮음']]},
+ E3:{target:'GLP-1 계열 비만치료제(리라글루티드·세마글루티드·터제파타이드 등)',dir:'강화',stage:'예고',pred:[['하락','중간'],['하락','높음'],['하락','낮음'],['상승','낮음']]},
+ E4:{target:'마운자로·위고비 등 GLP-1 계열 비만치료제',dir:'완화',stage:'정치적 신호',pred:[['상승','중간'],['상승','높음'],['상승','중간'],['하락','중간']]},
+ E5:{target:'비대면진료를 통한 비만치료제 처방 및 비대면진료 비중',dir:'강화',stage:'예고',pred:[['하락','낮음'],['하락','높음'],['하락','중간'],['상승','낮음']]},
+ E6:{target:'위고비·마운자로 등 GLP-1 비만치료제',dir:'강화',stage:'정치적 신호',pred:[['하락','중간'],['하락','높음'],['하락','중간'],['상승','낮음']]},
+};
+const LABEL=[['국산 비만약','개발사'],['비대면진료·','의료IT'],['의약품 유통'],['건강기능식품']];
+const MAXV=15;
+let g=3, e=3;
+const grade=v=>Math.abs(v)>=5?'높음':Math.abs(v)>=2?'중간':'낮음';
+const fmt=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'%';
+const $=id=>document.getElementById(id);
+
+function buildControls(){
+  $('groups').innerHTML=GROUPS.map((n,i)=>`<button class="chip" id="g${i}" data-i="${i}" aria-pressed="false">${n}</button>`).join('');
+  $('events').innerHTML=EVENTS.map((ev,i)=>`<button class="ev" id="e${i}" data-i="${i}" aria-pressed="false"><span class="d">${ev.id}<br>${ev.date}</span><span class="t">${ev.name}</span><span class="tag ${ev.dir==='강화'?'s':'r'}">규제 ${ev.dir}${ev.dir==='완화'?' 신호':''}</span></button>`).join('');
+  $('groups').addEventListener('click',x=>{const b=x.target.closest('.chip');if(b){g=+b.dataset.i;render()}});
+  $('events').addEventListener('click',x=>{const b=x.target.closest('.ev');if(b){e=+b.dataset.i;render()}});
+}
+
+function wave(v){
+  const a=Math.min(Math.abs(v),MAXV)/MAXV*34+3, col=v>=0?'var(--up)':'var(--down)';
+  let d='M0 60';
+  for(let x=0;x<=220;x+=4){d+=` L${x} ${(60-a*Math.sin(x/220*Math.PI*3)*Math.sin(x/220*Math.PI)).toFixed(1)}`}
+  return `<path d="${d} L220 90 L0 90Z" fill="${col}" opacity=".18"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>
+  <line x1="0" y1="60" x2="220" y2="60" stroke="var(--line)" stroke-dasharray="3 3"/>
+  <text x="218" y="84" text-anchor="end" font-size="11" fill="var(--muted)">파고 ${Math.abs(v).toFixed(1)}%</text>`;
+}
+
+function map(ev){
+  const P={hub:[90,180],0:[340,280],1:[340,80],2:[640,140],3:[640,310]};
+  const E=[['hub',1,1],['hub',0,1],[1,2,2],[0,2,2],['hub',3,2]];
+  const R=48;
+  const seg=(a,b,bend)=>{const [x1,y1]=P[a],[x2,y2]=P[b];const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy);
+    const sx=x1+dx/L*R, sy=y1+dy/L*R, ex=x2-dx/L*(R+6), ey=y2-dy/L*(R+6);
+    const mx=(sx+ex)/2-dy/L*bend, my=(sy+ey)/2+dx/L*bend; return `M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}`};
+  let s=`<defs>${['up','down'].map(k=>`<marker id="m-${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--${k})"/></marker>`).join('')}</defs>`;
+  E.forEach(([a,b,o])=>{const v=ev.car[b], k=v>=0?'up':'down';
+    s+=`<path d="${seg(a,b,a==='hub'&&b===3?-60:10)}" fill="none" stroke="var(--${k})" stroke-width="${(1.5+Math.min(Math.abs(v),10)*.55).toFixed(1)}" ${o===2?'stroke-dasharray="9 7"':''} marker-end="url(#m-${k})" opacity=".9"/>`});
+  const [hx,hy]=P.hub;
+  s+=`<circle cx="${hx}" cy="${hy}" r="${R+6}" fill="var(--node)"/>`+ev.hub.map((t,i)=>`<text x="${hx}" y="${hy+(i-(ev.hub.length-1)/2)*17+5}" text-anchor="middle" font-size="14" font-weight="700" fill="var(--node-ink)">${t}</text>`).join('');
+  GROUPS.forEach((n,i)=>{const [x,y]=P[i],v=ev.car[i],me=i===g;
+    s+=`<circle cx="${x}" cy="${y}" r="${R}" fill="var(--${v>=0?'up':'down'}-soft)" stroke="${me?'var(--sea)':'var(--line)'}" stroke-width="${me?4:1.5}"/>
+    ${LABEL[i].map((t,k)=>`<text x="${x}" y="${y-10+(k-(LABEL[i].length-1)/2)*15}" text-anchor="middle" font-size="12.5" font-weight="${me?700:500}" fill="var(--ink)">${t}</text>`).join('')}
+    <text x="${x}" y="${y+22}" text-anchor="middle" font-size="13" font-family="IBM Plex Mono, monospace" font-weight="600" fill="var(--${v>=0?'up':'down'})">${fmt(v)}</text>
+    ${me?`<text x="${x}" y="${y-R-10}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--sea)">우리 회사</text>`:''}`});
+  return s;
+}
+
+function render(){
+  const ev=EVENTS[e], v=ev.car[g], good=v>=0;
+  GROUPS.forEach((_,i)=>$('g'+i).setAttribute('aria-pressed',i===g));
+  EVENTS.forEach((_,i)=>$('e'+i).setAttribute('aria-pressed',i===e));
+  $('vctx').textContent=`${ev.id} ${ev.name} (${ev.date}) → ${GROUPS[g]}`;
+  $('vword').textContent=good?'기회':'위험'; $('vword').className='vword '+(good?'good':'bad');
+  $('vnum').textContent=fmt(v); $('vnum').className='vnum '+(good?'good':'bad');
+  $('vgrade').textContent='규제파고 '+grade(v); $('vgrade').className='pill '+(good?'good':'bad');
+  const sorted=ev.car.map((c,i)=>[c,i]).sort((a,b)=>b[0]-a[0]);
+  const top=sorted[0], bot=sorted[3];
+  $('vdesc').textContent=`이 이벤트 전후로 ${GROUPS[g]} 종목은 시장보다 ${Math.abs(v).toFixed(1)}% ${good?'더 올랐습니다':'더 내렸습니다'}. 같은 뉴스에 ${GROUPS[top[1]]}은 ${fmt(top[0])}, ${GROUPS[bot[1]]}은 ${fmt(bot[0])}로 반응이 ${(top[0]-bot[0]).toFixed(1)}%p 벌어졌습니다.`;
+  $('wave').innerHTML=wave(v);
+  $('bars').innerHTML=GROUPS.map((n,i)=>{const c=ev.car[i],w=Math.min(Math.abs(c),MAXV)/MAXV*50;
+    return `<div class="bar ${i===g?'me':''}"><span class="nm">${n}</span><div class="track"><div class="fill" style="${c>=0?`left:50%`:`right:50%`};width:${w}%;background:var(--${c>=0?'up':'down'})"></div></div><span class="val ${c>=0?'good':'bad'}">${fmt(c)}</span></div>`}).join('');
+  $('histTitle').textContent=`${GROUPS[g]}의 이벤트별 파고`;
+  $('hist').innerHTML=EVENTS.map((x,i)=>{const c=x.car[g],h=Math.min(Math.abs(c),MAXV)/MAXV*50;
+    return `<div class="hcol ${c<0?'neg':''}"><div class="hbar" style="position:absolute;${c>=0?`bottom:50%`:`top:50%`};height:${h}%;background:var(--${c>=0?'up':'down'});opacity:${i===e?1:.45}"></div></div>`}).join('')+`<div style="position:absolute;left:0;right:0;top:50%;border-top:1px dashed var(--line)"></div>`;
+  $('hlab').innerHTML=EVENTS.map((x,i)=>`<span class="${i===e?'on':''}"><b>${fmt(x.car[g])}</b>${x.id}</span>`).join('');
+  const ups=EVENTS.filter(x=>x.car[g]>0).length;
+  $('histNote').textContent=`6건 중 ${ups}건 상승, ${6-ups}건 하락. 진하게 표시된 막대가 선택한 이벤트입니다.`;
+  const a=AI[ev.id];
+  $('aifacts').innerHTML=`<dt>규제 대상</dt><dd>${a.target}</dd><dt>방향</dt><dd>규제 ${a.dir} ${a.dir===ev.dir?'<span class="ok">(사람 판단과 일치)</span>':'<span class="ng">(사람 판단과 다름)</span>'}</dd><dt>진행 단계</dt><dd>${a.stage}</dd>`;
+  let hit=0;
+  $('aitable').innerHTML=GROUPS.map((n,i)=>{const [d,st]=a.pred[i],c=ev.car[i],ok=(d==='상승')===(c>0);if(ok)hit++;
+    return `<div class="aicell ${i===g?'me':''}"><span class="gn">${n}</span><div class="row"><span>AI 예측</span><span>${d==='상승'?'▲':'▼'} ${st}</span></div><div class="row"><span>실제</span><span class="${c>=0?'good':'bad'}">${fmt(c)}</span></div><div class="row"><span>채점</span><span class="${ok?'ok':'ng'}">${ok?'적중':'빗나감'}</span></div></div>`}).join('');
+  $('ainote').textContent=`이 이벤트 ${hit}/4 적중. 전체 24칸 적중 11/24(46%)로, "규제 강화면 무조건 하락" 단순 규칙(46%)과 같았습니다. AI 단독 예측은 믿기 어렵기 때문에 RegWave는 AI 예측을 실측 파고로 검증해서 함께 보여줍니다.`;
+  $('map').innerHTML=map(ev);
+  $('src').innerHTML=`이벤트 출처: <a href="${ev.src}" target="_blank" rel="noopener">${ev.id} 기사 원문</a>`;
+}
+buildControls(); render();
+
+/* ===== LIVE: 새 뉴스 진단 (Gemini REST API를 브라우저에서 직접 호출) ===== */
+const NEWS_TEXT={
+ E1:'보건복지부는 12월 2일부터 비대면 진료 시 위고비 등 비만치료제의 처방을 제한한다고 밝혔다.',
+ E2:'식약처 중앙약사심의위원회가 위고비 등 GLP-1 계열 비만치료제를 오남용 우려 의약품으로 지정하는 쪽으로 가닥을 잡았다.',
+ E3:'식약처가 GLP-1 비만치료제를 오·남용 우려 의약품으로 지정하는 고시 개정안을 행정예고했다.',
+ E4:'규제합리화위원회 부위원장이 비만치료제를 오·남용 우려 의약품으로 지정하려는 식약처 방침에 제동을 걸었다.',
+ E5:'보건복지부가 비만치료제 등 오·남용 우려 의약품의 비대면 처방을 금지하는 비대면진료 시행규칙 개정안을 입법예고했다.',
+ E6:'식약처가 국정감사 서면답변에서 GLP-1 비만치료제의 오·남용우려의약품 지정을 신속히 완료하겠다고 밝혔다.',
+};
+const SAMPLES=[
+ ['신규 링크 (11/11 마운자로 반입 허용)','https://news.mtn.co.kr/article/2026111116412519794'],
+ ['예시 링크 (E5 실제 기사)','https://biz.sbs.co.kr/amp/article/20000340522'],
+ ['예시 ① 지정 확정','(가상 예시) 식약처가 위고비·마운자로 등 GLP-1 비만치료제를 오·남용 우려 의약품으로 지정하는 고시 개정을 확정하고 다음 달부터 시행한다.'],
+ ['예시 ② 규제 완화','(가상 예시) 보건복지부가 비만치료제 비대면 처방 금지 방안을 재검토하고, 초진 이후 재진 환자에 한해 비대면 처방을 허용하기로 했다.'],
+];
+const KEYSTORE='regwave_gemini_key', MODELSTORE='regwave_gemini_model';
+const store={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}},del:k=>{try{localStorage.removeItem(k)}catch(_){}}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let memKey=store.get(KEYSTORE)||'';
+
+function keyUI(){
+  $('keysum').textContent=memKey?'Gemini API 키: 저장됨 ✓':'Gemini API 키 설정 (필요)';
+  $('keybox').hidden=!!memKey; $('gear').hidden=!memKey;   // 키가 저장되면 설정 칸을 숨기고 작은 톱니만 남김
+  if(!memKey) $('keybox').open=true;
+}
+$('delkey').addEventListener('click',()=>{ memKey=''; store.del(KEYSTORE); store.del(MODELSTORE); $('apikey').value=''; keyUI(); $('liveout').innerHTML='<p class="note">이 브라우저에 저장된 키를 지웠습니다.</p>'; });
+$('gear').addEventListener('click',()=>{ const k=$('keybox'); k.hidden=!k.hidden; if(!k.hidden) k.open=true; });
+$('savekey').addEventListener('click',()=>{ memKey=$('apikey').value.trim(); if(memKey){store.set(KEYSTORE,memKey);store.del(MODELSTORE);} $('apikey').value=''; keyUI(); if(memKey) $('keybox').open=false; });
+$('samples').innerHTML=SAMPLES.map((s,i)=>`<button class="chip" type="button" id="smp${i}" data-i="${i}">${s[0]}</button>`).join('');
+$('samples').addEventListener('click',x=>{const b=x.target.closest('.chip'); if(b) $('newsin').value=SAMPLES[+b.dataset.i][1];});
+$('newsin').value=SAMPLES[0][1];
+keyUI();
+
+const API='https://generativelanguage.googleapis.com/v1beta';
+const SCHEMA={type:'OBJECT',properties:{
+  target:{type:'STRING'}, reg_direction:{type:'STRING',enum:['강화','완화']},
+  stage:{type:'STRING',enum:['논의','예고','확정','시행','정치적 신호']}, summary:{type:'STRING'},
+  similar_event:{type:'STRING',enum:EVENTS.map(x=>x.id)}, similar_reason:{type:'STRING'},
+  predictions:{type:'ARRAY',items:{type:'OBJECT',properties:{
+    group:{type:'STRING',enum:GROUPS}, direction:{type:'STRING',enum:['상승','하락']},
+    strength:{type:'STRING',enum:['높음','중간','낮음']}, reason:{type:'STRING'}},
+    required:['group','direction','strength','reason']}}},
+  required:['target','reg_direction','stage','summary','similar_event','similar_reason','predictions']};
+
+function prompt(news){
+  const past=EVENTS.map(x=>`- ${x.id} ${x.name}: ${NEWS_TEXT[x.id]}`).join('\n');
+  return `너는 한국 제약·헬스케어 규제 분석가다. 아래는 비만치료제(GLP-1) 관련 규제 뉴스다.
+
+[뉴스]
+${news}
+
+[업종]
+- 국산 비만약 개발사: 국내에서 비만치료제를 개발하는 제약·바이오 기업
+- 비대면진료·의료IT: 원격의료·병원 전산 관련 기업
+- 의약품 유통: 비만치료제 등 의약품을 유통하는 기업
+- 건강기능식품: 다이어트 등 건강기능식품 제조 기업
+
+할 일:
+1) target: 규제 대상(한 줄), reg_direction: 규제가 강해지는 신호인지 약해지는 신호인지, stage: 진행 단계, summary: 한 문장 요약
+2) predictions: 뉴스 직후 며칠간 각 업종 상장사 주가가 코스닥 대비 오를지(상승) 내릴지(하락), 강도와 이유(한 문장)를 4개 업종 모두 예측
+3) similar_event: 아래 과거 이벤트 중 이 뉴스와 가장 비슷한 것의 ID 하나, similar_reason: 그 이유(한 문장)
+
+[과거 이벤트]
+${past}`;
+}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let runCtl=null; let forceFresh=false;                       // 취소용
+let modelCache=null;
+async function listModels(){
+  if(modelCache) return modelCache;
+  const r=await fetchT(`${API}/models?pageSize=1000&key=${encodeURIComponent(memKey)}`,{},15000);
+  if(!r.ok) throw new Error(r.status===400||r.status===403?'API 키가 올바르지 않습니다. 키를 다시 확인해 주세요.':`모델 목록을 불러오지 못했습니다 (${r.status}).`);
+  const j=await r.json(), bad=['image','tts','live','audio','embedding','thinking'];
+  modelCache=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'))
+    .map(m=>m.name.replace('models/','')).filter(n=>n.includes('flash')&&!bad.some(b=>n.includes(b)))
+    .sort((a,b)=>(a.includes('latest')?0:1)-(b.includes('latest')?0:1)||(a.includes('lite')?1:0)-(b.includes('lite')?1:0)||(a.includes('preview')?1:0)-(b.includes('preview')?1:0)||b.localeCompare(a));
+  return modelCache;
+}
+// 시간 제한이 있는 fetch: ms 안에 응답이 없으면 끊음
+async function fetchT(url,opts,ms){
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort('timeout'),ms);
+  const outer=runCtl; const onCancel=()=>ctl.abort('cancel'); outer?.signal.addEventListener('abort',onCancel);
+  try{ return await fetch(url,{...opts,signal:ctl.signal}); }
+  catch(e){
+    if(ctl.signal.aborted){ const err=new Error(ctl.signal.reason==='cancel'?'cancel':'timeout'); err.kind=ctl.signal.reason==='cancel'?'cancel':'busy'; throw err; }
+    throw e;
+  } finally{ clearTimeout(timer); outer?.signal.removeEventListener('abort',onCancel); }
+}
+const textOf=j=>j?.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
+async function callModel(model,text){
+  const body={contents:[{role:'user',parts:[{text}]}],generationConfig:{temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA}};
+  return JSON.parse(textOf(await gen(model,body,20000)));
+}
+// 1단계: 기사 링크 읽기 (Gemini URL context 도구)
+async function readUrl(model,url){
+  const body={contents:[{role:'user',parts:[{text:`다음 링크의 뉴스 기사를 읽어라: ${url}
+기사를 읽었다면 아래 형식으로만 답하라.
+제목: (기사 제목)
+날짜: (기사 날짜, 모르면 미상)
+내용: (규제 관련 핵심 내용을 3문장으로 요약)
+링크를 열 수 없거나 기사 본문이 없으면 READ_FAIL 한 단어만 답하라. 링크를 읽지 않고 추측해서 쓰지 마라.`}]}],
+    tools:[{url_context:{}}],generationConfig:{temperature:0}};
+  const j=await gen(model,body,25000), txt=textOf(j).trim();
+  const meta=j?.candidates?.[0]?.urlContextMetadata?.urlMetadata||j?.candidates?.[0]?.url_context_metadata?.url_metadata||[];
+  const sts=meta.map(m=>(m.urlRetrievalStatus||m.url_retrieval_status||'').replace('URL_RETRIEVAL_STATUS_',''));
+  const okMeta=sts.includes('SUCCESS');
+  const looksRead=/제목\s*:/.test(txt)&&/내용\s*:/.test(txt);
+  // 링크를 열었다는 기록(SUCCESS)이 있거나, 기록 자체가 없는 모델이면서 기사 형식으로 답한 경우만 통과
+  if(txt.includes('READ_FAIL')||!txt||!(okMeta||(sts.length===0&&looksRead))){
+    const e=new Error('readfail'); e.kind='readfail'; e.detail=`${model}: ${sts.length?sts.join(','):(txt.includes('READ_FAIL')?'READ_FAIL':'기록 없음')}`; throw e; }
+  return txt;
+}
+// 속도: '생각(thinking)' 단계를 최소로. 모델이 그 설정을 거부하면(400) 설정 없이 다시 호출
+const noThink=new Set();
+function withThinking(model,body){
+  if(noThink.has(model)) return body;
+  const tc=/2\.5/.test(model)?{thinkingBudget:0}:{thinkingLevel:'minimal'};
+  return {...body,generationConfig:{...body.generationConfig,thinkingConfig:tc}};
+}
+// 한 모델에 최대 2번 시도. 계속 바쁘면 kind='busy'로 던져서 다른 모델로 넘어가게 함
+async function gen(model,body,ms){
+  for(let t=0;t<2;t++){
+    let r;
+    try{ r=await fetchT(`${API}/models/${model}:generateContent?key=${encodeURIComponent(memKey)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(withThinking(model,body))},ms); }
+    catch(e){ throw e; }   // 시간 초과면 같은 모델을 기다리지 않고 바로 다른 모델로
+    if(r.ok) return r.json();
+    const msg=await r.text().catch(()=> '');
+    if(r.status===400&&!noThink.has(model)){ noThink.add(model); t--; continue; }
+    if(r.status===429&&/quota|exceeded|limit/i.test(msg)&&/per.?day|daily/i.test(msg)){ const e=new Error('quota'); e.kind='quota'; throw e; }
+    if(r.status===429||r.status===500||r.status===503||r.status===504){ status(`${model} 서버가 바빠서 다시 시도하는 중`); await sleep(1500*(t+1)); continue; }
+    if(r.status===404||r.status===400){ const e=new Error('model'); e.kind='skip'; throw e; }
+    const e=new Error(r.status===403?'API 키 권한이 없습니다.':`AI 호출 실패 (${r.status})`); e.kind='final'; throw e;
+  }
+  const e=new Error('busy'); e.kind='busy'; throw e;
+}
+async function analyze(input){
+  const isUrl=/^https?:\/\/\S+$/i.test(input);
+  const saved=store.get(MODELSTORE);
+  const list=await listModels();
+  const cands=[...new Set([saved,...list].filter(Boolean))].slice(0,4);   // 최대 4개 모델까지 돌아가며 시도
+  let busyCount=0; const readFails=[]; let quotaCount=0;
+  for(const m of cands){
+    if(performance.now()-T0>60000) break;          // 전체 60초 넘으면 중단
+    if(m!==cands[0]) status(`다른 모델(${m})로 바꿔서 시도하는 중`);
+    try{
+      let news=input, article=null; const steps=[]; let t=performance.now();
+      if(isUrl){ status(`1/2 · AI(${m})가 기사 링크를 여는 중`); article=await readUrl(m,input); news=article;
+        steps.push(['기사 읽기',performance.now()-t]); t=performance.now(); }
+      status(`${isUrl?'2/2 · ':''}AI(${m})가 뉴스를 분석하는 중`);
+      const out=await callModel(m,prompt(news)); steps.push(['AI 분석',performance.now()-t]);
+      store.set(MODELSTORE,m); return {out,model:m,article,url:isUrl?input:null,steps};
+    }
+    catch(e){
+      if(e.kind==='skip'){ if(m===saved) store.del(MODELSTORE); continue; }
+      if(e.kind==='busy'){ busyCount++; continue; }
+      if(e.kind==='readfail'){ readFails.push(e.detail); continue; }
+      if(e.kind==='quota'){ quotaCount++; if(m===saved) store.del(MODELSTORE); status(`${m} 무료 한도 소진 → 다른 모델로 시도`); continue; }   // 한도는 모델마다 따로   // 링크 읽기는 가끔 실패해서 다른 모델로 다시 시도
+      throw e;
+    }
+  }
+  if(quotaCount&&!readFails.length&&!busyCount){ const e=new Error(`시도한 모델 ${quotaCount}개 모두 오늘 무료 사용량을 다 썼습니다. 한국 시간 오후 5시쯤(미국 태평양 시간 자정) 초기화되니 그 뒤에 다시 하거나, 다른 Google 계정으로 만든 키를 써 주세요. 이미 분석한 기사는 저장된 결과로 바로 볼 수 있어요.`); e.kind='final'; throw e; }
+  if(readFails.length){ const e=new Error(`이 링크의 기사를 읽지 못했습니다 (${readFails.length}번 시도). 잠시 후 다시 누르거나, 기사 본문을 복사해서 붙여넣어 주세요. [원인: ${readFails.join(' / ')}]`); e.kind='final'; throw e; }
+  const e=new Error(busyCount?`Gemini 서버가 지금 많이 붐빕니다 (모델 ${busyCount}개 모두 응답 지연). 1~2분 뒤 다시 누르거나, 링크 대신 기사 문장을 붙여넣으면 더 빨라요.`:'이 키로 쓸 수 있는 Gemini Flash 모델을 찾지 못했습니다.');
+  e.kind='final'; throw e;
+}
+// 경과 시간 표시
+let T0=0, tickId=null;
+const secs=ms=>(ms/1000).toFixed(1)+'초';
+function startClock(){ T0=performance.now(); clearInterval(tickId); tickId=setInterval(()=>{const el=$('tick'); if(el) el.textContent=secs(performance.now()-T0);},100); }
+function stopClock(){ clearInterval(tickId); return performance.now()-T0; }
+function status(msg){ $('liveout').innerHTML=`<p class="lstat"><span class="dot" aria-hidden="true"></span>${esc(msg)}<b class="tick" id="tick">${secs(performance.now()-T0)}</b></p>`; }
+
+const CACHE='regwave_results';
+const cacheAll=()=>{try{return JSON.parse(store.get(CACHE)||'{}')}catch(_){return {}}};
+const cacheGet=k=>cacheAll()[k];
+function cacheSet(k,v){ const all=cacheAll(); all[k]={...v,at:Date.now()}; const keys=Object.keys(all).sort((a,b)=>all[b].at-all[a].at).slice(0,20); store.set(CACHE,JSON.stringify(Object.fromEntries(keys.map(x=>[x,all[x]])))); }
+const when=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+function showResult(o,model,article,url,steps,total,cachedAt){
+  const ref=EVENTS.find(x=>x.id===o.similar_event)||EVENTS[0], ri=EVENTS.indexOf(ref);
+  const preds=GROUPS.map(n=>(o.predictions||[]).find(p=>p.group===n)||{direction:'-',strength:'-',reason:''});
+  $('liveout').innerHTML=`
+    ${article?`<details class="artbox" open><summary>AI가 읽은 기사 <span class="note">(제목이 맞는지 확인하세요)</span></summary><pre class="art">${esc(article)}</pre><a href="${esc(url)}" target="_blank" rel="noopener" class="note">원문 열기</a></details>`:''}
+    <p class="lsum">${esc(o.summary)}</p>
+    <div class="ltags"><span>대상: ${esc(o.target)}</span><span>규제 ${esc(o.reg_direction)}</span><span>단계: ${esc(o.stage)}</span><span>모델: ${esc(model)}</span>
+      ${cachedAt?`<span class="time">저장된 결과 · ${when(cachedAt)} 분석 (당시 ${secs(total)})</span><button class="btn ghost" type="button" id="reanalyze" style="padding:2px 10px;font-size:12.5px">새로 분석</button>`:''}
+      <span class="time" ${cachedAt?'hidden':''}>분석 시간 ${secs(total)} (${[...steps.map(s=>`${s[0]} ${secs(s[1])}`),...(total-steps.reduce((a,s)=>a+s[1],0)>1000?[`대기·모델 전환 ${secs(total-steps.reduce((a,s)=>a+s[1],0))}`]:[])].join(' + ')})</span></div>
+    <div class="lsim"><span>가장 비슷한 과거 이벤트 <b>${ref.id} ${esc(ref.name)}</b> — ${esc(o.similar_reason)}</span>
+      <button class="btn ghost" type="button" id="gotoRef">이 이벤트로 아래 화면 보기</button></div>
+    <div class="ltable"><table>
+      <thead><tr><th>업종</th><th>AI 예측</th><th>과거 유사 이벤트 실측 파고</th><th>RegWave 판정</th><th>AI 근거</th></tr></thead>
+      <tbody>${GROUPS.map((n,i)=>{const p=preds[i],c=ref.car[i];return `<tr class="${i===g?'me':''}">
+        <td>${n}${i===g?' <b style="color:var(--sea)">(우리 회사)</b>':''}</td>
+        <td class="n">${p.direction==='상승'?'▲':p.direction==='하락'?'▼':''} ${esc(p.strength)}</td>
+        <td class="n ${c>=0?'good':'bad'}">${fmt(c)} · ${grade(c)}</td>
+        <td><b class="${c>=0?'good':'bad'}">${c>=0?'기회':'위험'}</b>${(p.direction==='상승')!==(c>=0)?' <span class="note">(AI 예측과 반대)</span>':''}</td>
+        <td>${esc(p.reason)}</td></tr>`}).join('')}</tbody></table></div>
+    <p class="note">RegWave 판정은 AI 예측이 아니라 가장 비슷한 과거 이벤트의 실측 반응을 따릅니다. 프로토타입 채점에서 AI 단독 예측은 11/24(46%)만 맞았기 때문입니다. 이벤트가 쌓일수록 유사 이벤트 매칭과 판정이 정확해집니다.</p>`;
+  $('gotoRef').addEventListener('click',()=>{e=ri;render();document.querySelector('.grid').scrollIntoView({behavior:'smooth'});});
+  $('reanalyze')?.addEventListener('click',()=>{ forceFresh=true; $('analyze').click(); });
+}
+
+$('analyze').addEventListener('click',async()=>{
+  const b=$('analyze');
+  if(runCtl){ runCtl.abort(); return; }          // 분석 중에 누르면 취소
+  const news=$('newsin').value.trim();
+  if(!news){ $('liveout').innerHTML='<p class="err">분석할 뉴스를 입력해 주세요.</p>'; return; }
+  if(!memKey){ $('keybox').hidden=false; $('keybox').open=true; $('liveout').innerHTML='<p class="err">먼저 오른쪽 위에 Gemini API 키를 저장해 주세요. (aistudio.google.com/apikey 에서 무료 발급)</p>'; return; }
+  runCtl=new AbortController(); b.textContent='취소'; b.classList.add('cancel');
+  startClock();
+  const hit=forceFresh?null:cacheGet(news); forceFresh=false;
+  if(hit){ stopClock(); runCtl=null; b.textContent='AI로 분석하기'; b.classList.remove('cancel'); showResult(hit.out,hit.model,hit.article,hit.url,hit.steps,hit.total,hit.at); return; }
+  try{ const {out,model,article,url,steps}=await analyze(news); const total=stopClock(); cacheSet(news,{out,model,article,url,steps,total}); showResult(out,model,article,url,steps,total); }
+  catch(err){
+    const t=stopClock();
+    const msg=err.kind==='cancel'?`분석을 취소했습니다 (${secs(t)}).`
+      : err instanceof TypeError?'이 화면에서는 외부 AI 호출이 막혀 있습니다. 내려받은 regwave_demo.html 파일을 크롬으로 열어서 사용해 주세요. (인터넷 연결 필요)'
+      : err.message;
+    $('liveout').innerHTML=`<p class="${err.kind==='cancel'?'note':'err'}">${esc(msg)}</p>`;
+  } finally { runCtl=null; b.textContent='AI로 분석하기'; b.classList.remove('cancel'); }
+});
+</script>
+
+</body></html>
